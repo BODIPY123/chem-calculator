@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>药物浓度 · 称取 · 化合物查询</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root {
+    --bg:#0b0b14; --panel:#181c2e; --accent:#4cc9f0; --accent2:#b16cea;
+    --text:#e8e8f0; --muted:#9fb3d1; --border:#2a3350; --chip:#0f1830; --ok:#4ade80;
+  }
+  [data-theme="light"] {
+    --bg:#f4f6fb; --panel:#ffffff; --accent:#1f8fb5; --accent2:#8a4fd6;
+    --text:#1a2233; --muted:#5c6b85; --border:#dce3ef; --chip:#eef2f9; --ok:#0a9d54;
+  }
+  body { background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",sans-serif; min-height:100vh; transition:.25s; }
+  #themeToggle { position:fixed; top:14px; right:14px; z-index:100; background:var(--panel); color:var(--text); border:1px solid var(--border); padding:8px 14px; border-radius:20px; cursor:pointer; font-size:13px; }
+  #themeToggle:hover { border-color:var(--accent); }
+  header { padding:22px 20px 0; text-align:center; }
+  header h1 { font-size:24px; background:linear-gradient(90deg,var(--accent),var(--accent2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  header p { color:var(--muted); font-size:13px; margin-top:6px; }
+  .tabs { display:flex; gap:6px; justify-content:center; flex-wrap:wrap; margin:18px auto 0; max-width:960px; padding:0 18px; }
+  .tab { padding:10px 16px; border-radius:10px 10px 0 0; border:1px solid var(--border); border-bottom:none; background:transparent; color:var(--muted); cursor:pointer; font-size:14px; font-weight:600; }
+  .tab:hover { color:var(--text); }
+  .tab.active { background:var(--panel); color:var(--accent); }
+  .tool { display:none; max-width:960px; margin:0 auto; padding:18px; }
+  .tool.active { display:block; }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:18px; margin-bottom:14px; }
+  .panel h2 { font-size:15px; color:var(--accent); margin-bottom:12px; }
+  label { font-size:13px; color:var(--muted); display:block; margin-bottom:4px; }
+  .field { margin-bottom:12px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+  @media(max-width:640px){ .grid2,.grid3{ grid-template-columns:1fr; } }
+  input,select { width:100%; padding:9px 10px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:14px; }
+  input:focus,select:focus { outline:none; border-color:var(--accent); }
+  .inline { display:flex; gap:8px; }
+  .inline input { flex:1; }
+  .inline select { width:auto; min-width:90px; }
+  button { background:var(--accent); border:none; color:#0b0b14; padding:10px 18px; border-radius:8px; cursor:pointer; font-size:14px; font-weight:600; }
+  button:hover { opacity:.9; }
+  button.sec { background:transparent; border:1px solid var(--accent); color:var(--accent); }
+  .result { background:var(--chip); border-radius:8px; padding:14px; margin-top:12px; font-family:ui-monospace,monospace; font-size:14px; line-height:1.9; white-space:pre-wrap; }
+  .result .big { font-size:22px; color:var(--ok); font-weight:700; }
+  .result b { color:var(--text); }
+  .result table { border-collapse:collapse; width:100%; margin-top:8px; font-size:13px; white-space:normal; }
+  .result th,.result td { padding:6px 8px; border-bottom:1px solid var(--border); text-align:left; }
+  .result th { color:var(--muted); font-weight:600; }
+  .hint { font-size:12px; color:var(--muted); line-height:1.6; margin-top:8px; }
+  .hint code { background:var(--chip); padding:1px 6px; border-radius:4px; color:var(--accent); }
+  .cpd { display:flex; gap:18px; flex-wrap:wrap; align-items:flex-start; }
+  .cpd img { width:200px; height:200px; background:#fff; border-radius:10px; padding:8px; }
+  .cpd table { border-collapse:collapse; font-size:14px; }
+  .cpd td { padding:6px 10px; border-bottom:1px solid var(--border); }
+  .cpd td:first-child { color:var(--muted); white-space:nowrap; }
+  .cpd td:last-child { color:var(--text); font-family:ui-monospace,monospace; word-break:break-all; }
+  .status { font-size:13px; color:var(--muted); padding:6px 0; }
+  .status.err { color:#ff6b6b; }
+  .badge { display:inline-block; font-size:11px; background:var(--chip); color:var(--muted); padding:2px 8px; border-radius:8px; margin-left:6px; }
+  .comp-row { display:grid; grid-template-columns:1.4fr 1fr 1fr auto auto; gap:8px; align-items:center; margin-bottom:8px; }
+  .comp-row .del { background:transparent; border:1px solid var(--border); color:#ff6b6b; padding:9px 12px; font-size:13px; }
+  .comp-row .del:hover { border-color:#ff6b6b; }
+  @media(max-width:640px){ .comp-row{ grid-template-columns:1fr 1fr; } }
+</style>
+</head>
+<body>
+<button id="themeToggle">🌙 深色</button>
+<header>
+  <h1>💊 药物浓度 · 称取 · 化合物查询</h1>
+  <p>浓度换算 · 配液称取 · 缓冲液 · 蛋白核酸定量 · 混合加标 · CAS/结构式查询（数据来自 PubChem）</p>
+</header>
+
+<div class="tabs">
+  <div class="tab active" data-tab="lookup">🔍 化合物查询</div>
+  <div class="tab" data-tab="weigh">⚖️ 称取计算</div>
+  <div class="tab" data-tab="conc">🧮 浓度 / 稀释</div>
+  <div class="tab" data-tab="buffer">🧪 缓冲液配制</div>
+  <div class="tab" data-tab="protein">🧬 蛋白 / 核酸</div>
+  <div class="tab" data-tab="mix">🔀 混合 / 加标</div>
+</div>
+
+<!-- ========== 化合物查询 ========== -->
+<div class="tool active" id="tool-lookup">
+  <div class="panel">
+    <h2>化合物 / CAS 查询</h2>
+    <p class="hint">输入 <b>中/英文名</b>、<b>CAS 号</b>（如 50-78-2）或 <b>SMILES</b>，从 PubChem 查询分子式、分子量、CAS、结构式。</p>
+    <div class="inline" style="margin-top:12px">
+      <input type="text" id="query" placeholder="例：aspirin / 50-78-2 / caffeine" onkeydown="if(event.key==='Enter')doLookup()">
+      <button id="lookupBtn" onclick="doLookup()">查询</button>
+    </div>
+    <div class="inline" style="margin-top:10px">
+      <button class="sec" onclick="quickQuery('aspirin')">阿司匹林</button>
+      <button class="sec" onclick="quickQuery('caffeine')">咖啡因</button>
+      <button class="sec" onclick="quickQuery('glucose')">葡萄糖</button>
+    </div>
+    <div class="status" id="lookupStatus"></div>
+    <div id="lookupResult"></div>
+  </div>
+</div>
+
+<!-- ========== 称取计算 ========== -->
+<div class="tool" id="tool-weigh">
+  <div class="panel">
+    <h2>称取 / 配液互算（浓度 · 体积 · 分子量 · 质量）</h2>
+    <p class="hint">四项中<b>留空你要求解的那一项</b>，填好其余三项，点计算即可反解。关系式：<code>质量 = 浓度 × 体积 × 分子量 ÷ (纯度/100)</code>。纯度作为校正系数始终参与。</p>
+    <div class="grid2" style="margin-top:12px">
+      <div class="field"><label>目标浓度（留空可反解）</label>
+        <div class="inline">
+          <input type="number" id="wConc" step="any" placeholder="如 10">
+          <select id="wConcUnit">
+            <option value="M">M</option><option value="mM" selected>mM</option>
+            <option value="uM">µM</option><option value="nM">nM</option>
+          </select>
+        </div>
+      </div>
+      <div class="field"><label>配制体积（留空可反解）</label>
+        <div class="inline">
+          <input type="number" id="wVol" step="any" placeholder="如 10">
+          <select id="wVolUnit">
+            <option value="L">L</option><option value="mL" selected>mL</option><option value="uL">µL</option>
+          </select>
+        </div>
+      </div>
+      <div class="field"><label>分子量 MW g/mol（留空可反解）</label><input type="number" id="wMW" step="any" placeholder="如 350.5"></div>
+      <div class="field"><label>称取质量（留空可反解）</label>
+        <div class="inline">
+          <input type="number" id="wMass" step="any" placeholder="如 35">
+          <select id="wMassUnit">
+            <option value="g">g</option><option value="mg" selected>mg</option><option value="ug">µg</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="field"><label>纯度 / 含量 (%)</label><input type="number" id="wPurity" step="any" value="100"></div>
+    <button id="weighBtn">计算</button>
+    <button class="sec" id="fillMW" style="margin-left:8px">从查询结果填入 MW</button>
+    <div class="result" id="weighResult" style="display:none"></div>
+  </div>
+</div>
+
+<!-- ========== 浓度 / 稀释 ========== -->
+<div class="tool" id="tool-conc">
+  <div class="panel">
+    <h2>稀释计算 (C₁V₁ = C₂V₂)</h2>
+    <p class="hint">留空你想求的那一项，填其余三项，点计算。单位需自洽（浓度同单位、体积同单位）。</p>
+    <div class="grid2" style="margin-top:12px">
+      <div class="field"><label>母液浓度 C₁</label><input type="number" id="c1" step="any" placeholder="如 1000"></div>
+      <div class="field"><label>母液体积 V₁</label><input type="number" id="v1" step="any" placeholder="求这项则留空"></div>
+      <div class="field"><label>目标浓度 C₂</label><input type="number" id="c2" step="any" placeholder="如 10"></div>
+      <div class="field"><label>目标体积 V₂</label><input type="number" id="v2" step="any" placeholder="如 100"></div>
+    </div>
+    <button id="dilBtn">计算</button>
+    <div class="result" id="dilResult" style="display:none"></div>
+  </div>
+
+  <div class="panel">
+    <h2>浓度单位换算</h2>
+    <div class="grid2">
+      <div class="field"><label>数值</label>
+        <div class="inline">
+          <input type="number" id="convVal" step="any" value="1">
+          <select id="convFrom">
+            <option value="M">mol/L (M)</option>
+            <option value="mM">mmol/L (mM)</option>
+            <option value="uM">µmol/L (µM)</option>
+            <option value="nM">nmol/L (nM)</option>
+            <option value="mgml">mg/mL</option>
+            <option value="ugml">µg/mL</option>
+          </select>
+        </div>
+      </div>
+      <div class="field"><label>换算到</label>
+        <select id="convTo">
+          <option value="M">mol/L (M)</option>
+          <option value="mM">mmol/L (mM)</option>
+          <option value="uM" selected>µmol/L (µM)</option>
+          <option value="nM">nmol/L (nM)</option>
+          <option value="mgml">mg/mL</option>
+          <option value="ugml">µg/mL</option>
+        </select>
+      </div>
+    </div>
+    <div class="field"><label>分子量 MW (g/mol) — 涉及质量↔摩尔换算时必填</label><input type="number" id="convMW" step="any" placeholder="如 350.5"></div>
+    <button id="convBtn">换算</button>
+    <div class="result" id="convResult" style="display:none"></div>
+  </div>
+</div>
+
+<!-- ========== 缓冲液配制 ========== -->
+<div class="tool" id="tool-buffer">
+  <div class="panel">
+    <h2>缓冲液配制（Henderson–Hasselbalch）</h2>
+    <p class="hint">公式：<code>pH = pKa + log([A⁻]/[HA])</code>。选内置体系自动带 pKa，或选「自定义」手填 pKa。算出共轭酸 / 碱两种形态的浓度与物质的量；填入两形态 MW 可进一步给出称取质量。</p>
+    <div class="grid2" style="margin-top:12px">
+      <div class="field"><label>缓冲体系</label>
+        <select id="bufSystem">
+          <option value="phosphate">磷酸盐 PBS（pKa₂ 7.21）</option>
+          <option value="tris">Tris（pKa 8.06 @25℃）</option>
+          <option value="hepes">HEPES（pKa 7.48）</option>
+          <option value="mes">MES（pKa 6.15）</option>
+          <option value="bistris">Bis-Tris（pKa 6.46）</option>
+          <option value="acetate">乙酸盐 Acetate（pKa 4.76）</option>
+          <option value="citrate">柠檬酸盐 Citrate（pKa 6.40）</option>
+          <option value="carbonate">碳酸氢盐 Bicarbonate（pKa 6.35）</option>
+          <option value="custom">自定义 pKa</option>
+        </select>
+      </div>
+      <div class="field"><label>pKa</label><input type="number" id="bufPka" step="any" value="7.21"></div>
+      <div class="field"><label>目标 pH</label><input type="number" id="bufPh" step="any" value="7.4"></div>
+      <div class="field"><label>总缓冲浓度</label>
+        <div class="inline">
+          <input type="number" id="bufConc" step="any" value="10">
+          <select id="bufConcUnit">
+            <option value="M">M</option><option value="mM" selected>mM</option>
+            <option value="uM">µM</option>
+          </select>
+        </div>
+      </div>
+      <div class="field"><label>配制体积</label>
+        <div class="inline">
+          <input type="number" id="bufVol" step="any" value="1">
+          <select id="bufVolUnit">
+            <option value="L" selected>L</option><option value="mL">mL</option><option value="uL">µL</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label>共轭酸 HA 的 MW (g/mol) — 选填</label><input type="number" id="bufMwAcid" step="any" placeholder="如 137.99"></div>
+      <div class="field"><label>共轭碱 A⁻ 的 MW (g/mol) — 选填</label><input type="number" id="bufMwBase" step="any" placeholder="如 141.96"></div>
+    </div>
+    <button id="bufBtn">计算配比</button>
+    <div class="result" id="bufResult" style="display:none"></div>
+  </div>
+</div>
+
+<!-- ========== 蛋白 / 核酸 ========== -->
+<div class="tool" id="tool-protein">
+  <div class="panel">
+    <h2>蛋白 / 核酸浓度（分光光度）</h2>
+    <p class="hint">核酸按 A260 × 换算因子估算浓度（dsDNA 50、ssDNA 33、RNA 40、寡核苷酸 33 µg/mL per OD）。蛋白按 A280 与消光系数 ε（1 mg/mL 溶液的吸光度，默认 1.0）计算。会给出 A260/A280、A260/A230 纯度比。</p>
+    <div class="grid3" style="margin-top:12px">
+      <div class="field"><label>样品类型</label>
+        <select id="pType">
+          <option value="dsDNA">dsDNA（×50）</option>
+          <option value="ssDNA">ssDNA（×33）</option>
+          <option value="RNA">RNA（×40）</option>
+          <option value="oligo">寡核苷酸（×33）</option>
+          <option value="protein">蛋白（A280）</option>
+        </select>
+      </div>
+      <div class="field"><label>稀释倍数</label><input type="number" id="pDil" step="any" value="1"></div>
+      <div class="field"><label>光程 (cm)</label><input type="number" id="pPath" step="any" value="1"></div>
+    </div>
+    <div class="grid3">
+      <div class="field"><label>A260</label><input type="number" id="pA260" step="any" placeholder="如 0.85"></div>
+      <div class="field"><label>A280</label><input type="number" id="pA280" step="any" placeholder="如 0.45"></div>
+      <div class="field"><label>A230（选填）</label><input type="number" id="pA230" step="any" placeholder="选填"></div>
+    </div>
+    <div class="field" id="pEpsWrap" style="display:none"><label>蛋白消光系数 ε（1 mg/mL 溶液 A280，默认 1.0；如 BSA≈0.667、IgG≈1.36）</label><input type="number" id="pEps" step="any" value="1.0"></div>
+    <button id="pBtn">计算浓度</button>
+    <div class="result" id="pResult" style="display:none"></div>
+  </div>
+</div>
+
+<!-- ========== 混合 / 加标 ========== -->
+<div class="tool" id="tool-mix">
+  <div class="panel">
+    <h2>混合 / 加标配液</h2>
+    <p class="hint">已知各母液浓度与所需终浓度，按 <code>Vᵢ = C终 × V终 / C母</code> 算每个母液取样体积，并补足溶剂到终体积。每行的母液与终浓度用<b>同一单位</b>（可用 ×倍数，如 10× 母液配 1×）。</p>
+    <div class="grid2" style="margin-top:12px">
+      <div class="field"><label>终体积（总配制量）</label>
+        <div class="inline">
+          <input type="number" id="mixVol" step="any" value="10">
+          <select id="mixVolUnit">
+            <option value="L">L</option><option value="mL" selected>mL</option><option value="uL">µL</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:6px">
+      <div class="comp-row" style="color:var(--muted);font-size:12px">
+        <div>组分名称</div><div>母液浓度</div><div>终浓度</div><div>单位</div><div></div>
+      </div>
+      <div id="mixRows"></div>
+    </div>
+    <button class="sec" id="mixAddBtn" style="margin-top:4px">＋ 添加组分</button>
+    <button id="mixBtn" style="margin-left:8px">计算取样体积</button>
+    <div class="result" id="mixResult" style="display:none"></div>
+  </div>
+</div>
+
+<script>
+/* ============ 主题 ============ */
+const themeToggle=document.getElementById('themeToggle');
+function applyTheme(t){ if(t==='light'){document.documentElement.setAttribute('data-theme','light');themeToggle.textContent='☀️ 浅色';}else{document.documentElement.removeAttribute('data-theme');themeToggle.textContent='🌙 深色';} }
+let curTheme=localStorage.getItem('chem_theme')||'dark'; applyTheme(curTheme);
+themeToggle.onclick=()=>{ curTheme=curTheme==='light'?'dark':'light'; localStorage.setItem('chem_theme',curTheme); applyTheme(curTheme); };
+
+/* ============ tab ============ */
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.onclick=()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.tool').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('tool-'+tab.dataset.tab).classList.add('active');
+  };
+});
+
+/* ============ 单位换算系数 ============ */
+const toM = { M:1, mM:1e-3, uM:1e-6, nM:1e-9 };
+const volToL = { L:1, mL:1e-3, uL:1e-6 };
+let lastMW = null;   // 查询到的分子量，供称取/换算复用
+
+/* 通用格式化 */
+const fmtMass=g=>{ if(Math.abs(g)>=1) return g.toPrecision(5)+' g'; if(Math.abs(g)>=1e-3) return (g*1e3).toPrecision(5)+' mg'; return (g*1e6).toPrecision(5)+' µg'; };
+const fmtVol =L=>{ if(Math.abs(L)>=1) return L.toPrecision(5)+' L'; if(Math.abs(L)>=1e-3) return (L*1e3).toPrecision(5)+' mL'; return (L*1e6).toPrecision(5)+' µL'; };
+const fmtConc=molL=>{ if(Math.abs(molL)>=1) return molL.toPrecision(5)+' M'; if(Math.abs(molL)>=1e-3) return (molL*1e3).toPrecision(5)+' mM'; if(Math.abs(molL)>=1e-6) return (molL*1e6).toPrecision(5)+' µM'; return (molL*1e9).toPrecision(5)+' nM'; };
+
+/* ---- 稀释 C1V1=C2V2 ---- */
+document.getElementById('dilBtn').onclick=()=>{
+  const g=id=>{const v=document.getElementById(id).value.trim();return v===''?null:parseFloat(v);};
+  const c1=g('c1'),v1=g('v1'),c2=g('c2'),v2=g('v2');
+  const vals=[c1,v1,c2,v2]; const empty=vals.filter(v=>v===null).length;
+  const box=document.getElementById('dilResult'); box.style.display='block';
+  if(empty!==1){ box.innerHTML='请正好留空 1 项（要求解的），填好其余 3 项。'; return; }
+  let out,label;
+  if(c1===null){ out=c2*v2/v1; label='母液浓度 C₁'; }
+  else if(v1===null){ out=c2*v2/c1; label='需取母液体积 V₁'; }
+  else if(c2===null){ out=c1*v1/v2; label='目标浓度 C₂'; }
+  else { out=c1*v1/c2; label='目标体积 V₂'; }
+  let extra='';
+  if(v1===null && v2!==null){ const solvent=v2-out; extra=`\n加溶剂体积 ≈ <b>${solvent.toPrecision(5)}</b>（V₂ − V₁）`; }
+  box.innerHTML=`${label} = <span class="big">${out.toPrecision(5)}</span>${extra}`;
+};
+
+/* ---- 浓度单位换算 ---- */
+document.getElementById('convBtn').onclick=()=>{
+  const val=parseFloat(document.getElementById('convVal').value);
+  const from=document.getElementById('convFrom').value, to=document.getElementById('convTo').value;
+  const mw=parseFloat(document.getElementById('convMW').value);
+  const box=document.getElementById('convResult'); box.style.display='block';
+  if(isNaN(val)){ box.innerHTML='请输入数值。'; return; }
+  let molL;
+  const isMass=s=>s==='mgml'||s==='ugml';
+  if(isMass(from)){
+    if(isNaN(mw)){ box.innerHTML='质量浓度↔摩尔浓度换算需要填分子量 MW。'; return; }
+    const mgml = from==='mgml'?val:val/1000;
+    molL = mgml/mw;
+  } else {
+    molL = val*toM[from];
+  }
+  let result;
+  if(isMass(to)){
+    if(isNaN(mw)){ box.innerHTML='质量浓度↔摩尔浓度换算需要填分子量 MW。'; return; }
+    const mgml = molL*mw;
+    result = to==='mgml'?mgml:mgml*1000;
+  } else {
+    result = molL/toM[to];
+  }
+  const unitName={M:'mol/L',mM:'mmol/L',uM:'µmol/L',nM:'nmol/L',mgml:'mg/mL',ugml:'µg/mL'};
+  box.innerHTML=`${val} ${unitName[from]} = <span class="big">${result.toPrecision(6)}</span> ${unitName[to]}`;
+};
+
+/* ---- 称取计算：四变量互求 ---- */
+document.getElementById('weighBtn').onclick=()=>{
+  const gv=id=>{const v=document.getElementById(id).value.trim();return v===''?null:parseFloat(v);};
+  const concUnit = toM[document.getElementById('wConcUnit').value];
+  const volUnit  = volToL[document.getElementById('wVolUnit').value];
+  const massUnit = {g:1,mg:1e-3,ug:1e-6}[document.getElementById('wMassUnit').value];
+  const purity   = parseFloat(document.getElementById('wPurity').value)||100;
+  const pf = purity/100;
+  const box=document.getElementById('weighResult'); box.style.display='block';
+
+  const concRaw=gv('wConc'), volRaw=gv('wVol'), mwRaw=gv('wMW'), massRaw=gv('wMass');
+  let conc = concRaw===null?null:concRaw*concUnit;   // mol/L
+  let vol  = volRaw===null ?null:volRaw*volUnit;     // L
+  let mw   = mwRaw===null  ?null:mwRaw;              // g/mol
+  let mass = massRaw===null?null:massRaw*massUnit;   // g（实际称取，已含纯度校正）
+
+  const blanks=[conc,vol,mw,mass].filter(v=>v===null).length;
+  if(blanks!==1){ box.innerHTML='请正好留空 1 项（要求解的），填好其余 3 项与纯度。'; return; }
+
+  let label, valueStr;
+  if(mass===null){
+    if(isNaN(conc)||isNaN(vol)||isNaN(mw)){ box.innerHTML='请正确填写浓度、体积、分子量。'; return; }
+    mass = conc*vol*mw/pf;
+    label='需称取质量'; valueStr=fmtMass(mass);
+  } else if(conc===null){
+    if(vol===0||mw===0||isNaN(vol)||isNaN(mw)||isNaN(mass)){ box.innerHTML='请正确填写体积、分子量、质量（体积和分子量不能为 0）。'; return; }
+    conc = mass*pf/(vol*mw);
+    label='可配得浓度'; valueStr=fmtConc(conc);
+  } else if(vol===null){
+    if(conc===0||mw===0||isNaN(conc)||isNaN(mw)||isNaN(mass)){ box.innerHTML='请正确填写浓度、分子量、质量（浓度和分子量不能为 0）。'; return; }
+    vol = mass*pf/(conc*mw);
+    label='可配制体积'; valueStr=fmtVol(vol);
+  } else { // mw===null
+    if(conc===0||vol===0||isNaN(conc)||isNaN(vol)||isNaN(mass)){ box.innerHTML='请正确填写浓度、体积、质量（浓度和体积不能为 0）。'; return; }
+    mw = mass*pf/(conc*vol);
+    label='反解分子量 MW'; valueStr=mw.toPrecision(5)+' g/mol';
+  }
+
+  const mol = conc*vol; // mol
+  let lines =
+    `${label} = <span class="big">${valueStr}</span>`+
+    `\n物质的量 = <b>${(mol*1e3).toPrecision(5)} mmol</b>`;
+  if(purity!=100){
+    const theo = conc*vol*mw;
+    lines += `\n理论质量(100%) = ${fmtMass(theo)}，已按 ${purity}% 纯度校正`;
+  }
+  lines += `\n\n换算基准：浓度 ${fmtConc(conc)}，体积 ${fmtVol(vol)}，MW ${mw.toPrecision(6)} g/mol，实际称取 ${fmtMass(mass)}。`;
+  box.innerHTML=lines;
+};
+document.getElementById('fillMW').onclick=()=>{
+  if(lastMW){ document.getElementById('wMW').value=lastMW; document.getElementById('weighResult').style.display='none'; }
+  else alert('还没有查询结果，请先在「化合物查询」里查一个化合物。');
+};
+
+/* ============ 缓冲液配制 ============ */
+const bufPresets={ phosphate:7.21, tris:8.06, hepes:7.48, mes:6.15, bistris:6.46, acetate:4.76, citrate:6.40, carbonate:6.35 };
+document.getElementById('bufSystem').onchange=e=>{
+  const v=e.target.value;
+  const pkaInput=document.getElementById('bufPka');
+  if(v==='custom'){ pkaInput.readOnly=false; pkaInput.focus(); }
+  else { pkaInput.value=bufPresets[v]; pkaInput.readOnly=false; }
+};
+document.getElementById('bufBtn').onclick=()=>{
+  const pka=parseFloat(document.getElementById('bufPka').value);
+  const ph=parseFloat(document.getElementById('bufPh').value);
+  const conc=parseFloat(document.getElementById('bufConc').value)*toM[document.getElementById('bufConcUnit').value]; // mol/L
+  const vol=parseFloat(document.getElementById('bufVol').value)*volToL[document.getElementById('bufVolUnit').value]; // L
+  const mwAcid=parseFloat(document.getElementById('bufMwAcid').value);
+  const mwBase=parseFloat(document.getElementById('bufMwBase').value);
+  const box=document.getElementById('bufResult'); box.style.display='block';
+  if(isNaN(pka)||isNaN(ph)||isNaN(conc)||isNaN(vol)){ box.innerHTML='请填写 pKa、pH、总浓度、体积。'; return; }
+
+  const ratio=Math.pow(10, ph-pka);       // [A-]/[HA]
+  const fracBase=ratio/(1+ratio);
+  const fracAcid=1/(1+ratio);
+  const concBase=conc*fracBase, concAcid=conc*fracAcid;
+  const molBase=concBase*vol, molAcid=concAcid*vol;
+
+  let rows=`<table><tr><th>形态</th><th>比例</th><th>浓度</th><th>物质的量</th>`;
+  const showMass = !isNaN(mwAcid)||!isNaN(mwBase);
+  if(showMass) rows+=`<th>称取质量</th>`;
+  rows+=`</tr>`;
+  rows+=`<tr><td>共轭碱 A⁻</td><td>${(fracBase*100).toPrecision(4)}%</td><td>${fmtConc(concBase)}</td><td>${(molBase*1e3).toPrecision(5)} mmol</td>`;
+  if(showMass) rows+=`<td>${isNaN(mwBase)?'—':fmtMass(molBase*mwBase)}</td>`;
+  rows+=`</tr>`;
+  rows+=`<tr><td>共轭酸 HA</td><td>${(fracAcid*100).toPrecision(4)}%</td><td>${fmtConc(concAcid)}</td><td>${(molAcid*1e3).toPrecision(5)} mmol</td>`;
+  if(showMass) rows+=`<td>${isNaN(mwAcid)?'—':fmtMass(molAcid*mwAcid)}</td>`;
+  rows+=`</tr></table>`;
+
+  let warn='';
+  if(Math.abs(ph-pka)>1) warn=`\n⚠ 目标 pH 与 pKa 相差 &gt;1，缓冲能力较弱，建议选更接近该 pH 的体系。`;
+
+  box.innerHTML=
+    `[A⁻]/[HA] 比例 = <span class="big">${ratio.toPrecision(4)}</span>`+
+    `\npH ${ph} · pKa ${pka} · 总浓度 ${fmtConc(conc)} · 体积 ${fmtVol(vol)}`+
+    rows+
+    `<span class="hint">配法：分别取上述两种形态定容至 ${fmtVol(vol)}，混合后微调 pH。实际以 pH 计读数为准。</span>`+
+    warn;
+};
+
+/* ============ 蛋白 / 核酸 ============ */
+const naFactor={ dsDNA:50, ssDNA:33, RNA:40, oligo:33 }; // µg/mL per A260
+document.getElementById('pType').onchange=e=>{
+  document.getElementById('pEpsWrap').style.display = e.target.value==='protein'?'block':'none';
+};
+document.getElementById('pBtn').onclick=()=>{
+  const type=document.getElementById('pType').value;
+  const a260=parseFloat(document.getElementById('pA260').value);
+  const a280=parseFloat(document.getElementById('pA280').value);
+  const a230=parseFloat(document.getElementById('pA230').value);
+  const dil=parseFloat(document.getElementById('pDil').value)||1;
+  const path=parseFloat(document.getElementById('pPath').value)||1;
+  const box=document.getElementById('pResult'); box.style.display='block';
+
+  const r260_280=(!isNaN(a260)&&!isNaN(a280)&&a280!==0)?(a260/a280).toPrecision(3):'—';
+  const r260_230=(!isNaN(a260)&&!isNaN(a230)&&a230!==0)?(a260/a230).toPrecision(3):'—';
+
+  if(type==='protein'){
+    const eps=parseFloat(document.getElementById('pEps').value)||1.0;
+    if(isNaN(a280)){ box.innerHTML='蛋白定量需要填 A280。'; return; }
+    const mgml=a280*dil/(eps*path);
+    box.innerHTML=
+      `蛋白浓度 = <span class="big">${mgml.toPrecision(4)} mg/mL</span>`+
+      `\nA280 ${a280} · 稀释 ${dil}× · 光程 ${path} cm · ε(0.1%) ${eps}`+
+      `\nA260/A280 = <b>${r260_280}</b>（纯蛋白参考 ~0.57；比值偏高提示核酸污染）`+
+      `\nA260/A230 = <b>${r260_230}</b>`;
+    return;
+  }
+
+  if(isNaN(a260)){ box.innerHTML='核酸定量需要填 A260。'; return; }
+  const factor=naFactor[type];
+  const ugml=a260*factor*dil/path;         // µg/mL
+  const ngul=ugml;                          // µg/mL = ng/µL
+  const idealRatio={dsDNA:'~1.8',ssDNA:'~1.8',RNA:'~2.0',oligo:'~1.8'}[type];
+  box.innerHTML=
+    `${type} 浓度 = <span class="big">${ugml.toPrecision(4)} µg/mL</span>`+
+    `\n= <b>${ngul.toPrecision(4)} ng/µL</b>（A260 ${a260} × ${factor} × ${dil}× ÷ ${path} cm）`+
+    `\nA260/A280 = <b>${r260_280}</b>（纯品参考 ${idealRatio}）`+
+    `\nA260/A230 = <b>${r260_230}</b>（理想 2.0–2.2，偏低提示盐/酚/糖污染）`;
+};
+
+/* ============ 混合 / 加标 ============ */
+function addMixRow(name='', stock='', target=''){
+  const wrap=document.getElementById('mixRows');
+  const row=document.createElement('div');
+  row.className='comp-row';
+  row.innerHTML=
+    `<input type="text" class="m-name" placeholder="如 NaCl" value="${name}">`+
+    `<input type="number" class="m-stock" step="any" placeholder="母液" value="${stock}">`+
+    `<input type="number" class="m-target" step="any" placeholder="终" value="${target}">`+
+    `<select class="m-unit">`+
+      `<option value="x">×倍</option>`+
+      `<option value="M" selected>M</option><option value="mM">mM</option>`+
+      `<option value="uM">µM</option><option value="nM">nM</option>`+
+      `<option value="mgml">mg/mL</option><option value="ugml">µg/mL</option>`+
+    `</select>`+
+    `<button class="del" type="button">✕</button>`;
+  row.querySelector('.del').onclick=()=>row.remove();
+  wrap.appendChild(row);
+}
+document.getElementById('mixAddBtn').onclick=()=>addMixRow();
+addMixRow('组分1','100','10');
+addMixRow('组分2','10','1');
+
+document.getElementById('mixBtn').onclick=()=>{
+  const vtot=parseFloat(document.getElementById('mixVol').value)*volToL[document.getElementById('mixVolUnit').value]; // L
+  const box=document.getElementById('mixResult'); box.style.display='block';
+  if(isNaN(vtot)||vtot<=0){ box.innerHTML='请填写有效的终体积。'; return; }
+  const rows=[...document.querySelectorAll('#mixRows .comp-row')];
+  if(!rows.length){ box.innerHTML='请至少添加一个组分。'; return; }
+
+  let sum=0; let err='';
+  const out=[];
+  rows.forEach((r,i)=>{
+    const name=r.querySelector('.m-name').value.trim()||('组分'+(i+1));
+    const stock=parseFloat(r.querySelector('.m-stock').value);
+    const target=parseFloat(r.querySelector('.m-target').value);
+    const unit=r.querySelector('.m-unit').value;
+    if(isNaN(stock)||isNaN(target)){ out.push({name, vi:null, msg:'缺浓度'}); return; }
+    if(stock<=0){ out.push({name, vi:null, msg:'母液浓度须&gt;0'}); return; }
+    if(target>stock){ out.push({name, vi:null, msg:'终浓度&gt;母液，无法稀释达到'}); err='有组分终浓度超过母液浓度。'; return; }
+    const vi=target/stock*vtot; // L
+    sum+=vi;
+    out.push({name, vi, unit, stock, target});
+  });
+
+  let table=`<table><tr><th>组分</th><th>母液</th><th>终浓度</th><th>取样体积</th></tr>`;
+  const unitLabel={x:'×',M:'M',mM:'mM',uM:'µM',nM:'nM',mgml:'mg/mL',ugml:'µg/mL'};
+  out.forEach(o=>{
+    if(o.vi===null){ table+=`<tr><td>${o.name}</td><td colspan="2" style="color:#ff6b6b">${o.msg}</td><td>—</td></tr>`; }
+    else { const u=unitLabel[o.unit]; table+=`<tr><td>${o.name}</td><td>${o.stock} ${u}</td><td>${o.target} ${u}</td><td><b>${fmtVol(o.vi)}</b></td></tr>`; }
+  });
+  const diluent=vtot-sum;
+  table+=`<tr><td>溶剂 / 稀释液</td><td>—</td><td>—</td><td><b>${diluent<0?'0（已超量）':fmtVol(diluent)}</b></td></tr>`;
+  table+=`<tr><td><b>合计</b></td><td>—</td><td>—</td><td><b>${fmtVol(vtot)}</b></td></tr></table>`;
+
+  let head=`各母液取样体积（终体积 ${fmtVol(vtot)}）`;
+  let warn='';
+  if(diluent<0) warn=`\n⚠ 各母液体积之和 ${fmtVol(sum)} 已超过终体积，请提高母液浓度或增大终体积。`;
+  else if(err) warn=`\n⚠ ${err}`;
+  box.innerHTML=head+table+`<span class="hint">操作：按上表加入各母液，再用溶剂补足至 ${fmtVol(vtot)}。同一行母液与终浓度须为同一单位。</span>`+warn;
+};
+
+/* ============ PubChem 查询 ============ */
+const PUG='https://pubchem.ncbi.nlm.nih.gov/rest/pug';
+function quickQuery(q){ document.getElementById('query').value=q; doLookup(); }
+async function doLookup(){
+  const q=document.getElementById('query').value.trim();
+  const status=document.getElementById('lookupStatus');
+  const result=document.getElementById('lookupResult');
+  if(!q){ status.textContent='请输入化合物名称、CAS 或 SMILES。'; return; }
+  status.className='status'; status.textContent='查询中…'; result.innerHTML='';
+  try{
+    let cid=null;
+    const looksSmiles=/[=#\[\]()@+\\\/]/.test(q) && !/\s/.test(q);
+    const namespaces = looksSmiles ? ['smiles','name'] : ['name','smiles'];
+    for(const ns of namespaces){
+      try{
+        const r=await fetch(`${PUG}/compound/${ns}/${encodeURIComponent(q)}/cids/JSON`);
+        if(r.ok){ const j=await r.json(); if(j.IdentifierList&&j.IdentifierList.CID.length){ cid=j.IdentifierList.CID[0]; break; } }
+      }catch(e){}
+    }
+    if(!cid){ status.className='status err'; status.textContent='未找到该化合物，请检查拼写或换个名称/CAS。'; return; }
+
+    const propUrl=`${PUG}/compound/cid/${cid}/property/MolecularFormula,MolecularWeight,IUPACName,CanonicalSMILES,InChIKey/JSON`;
+    const pj=await (await fetch(propUrl)).json();
+    const p=pj.PropertyTable.Properties[0];
+
+    let cas='—';
+    try{
+      const sj=await (await fetch(`${PUG}/compound/cid/${cid}/synonyms/JSON`)).json();
+      const syns=sj.InformationList.Information[0].Synonym||[];
+      const casMatch=syns.find(s=>/^\d{2,7}-\d{2}-\d$/.test(s));
+      if(casMatch) cas=casMatch;
+    }catch(e){}
+
+    lastMW=parseFloat(p.MolecularWeight);
+    const img=`${PUG}/compound/cid/${cid}/PNG`;
+    status.textContent='';
+    result.innerHTML=`
+      <div class="cpd" style="margin-top:14px">
+        <img src="${img}" alt="结构式" onerror="this.style.display='none'">
+        <table>
+          <tr><td>PubChem CID</td><td>${cid}</td></tr>
+          <tr><td>CAS 号</td><td>${cas}</td></tr>
+          <tr><td>分子式</td><td>${p.MolecularFormula||'—'}</td></tr>
+          <tr><td>分子量</td><td>${p.MolecularWeight||'—'} g/mol</td></tr>
+          <tr><td>IUPAC 名</td><td>${p.IUPACName||'—'}</td></tr>
+          <tr><td>SMILES</td><td>${p.CanonicalSMILES||'—'}</td></tr>
+          <tr><td>InChIKey</td><td>${p.InChIKey||'—'}</td></tr>
+        </table>
+      </div>
+      <div class="hint" style="margin-top:12px">
+        分子量已记录 <span class="badge">MW = ${p.MolecularWeight}</span>，可到「称取计算」点「从查询结果填入 MW」直接使用。
+        <br>数据来源：PubChem (NIH) · <a href="https://pubchem.ncbi.nlm.nih.gov/compound/${cid}" target="_blank" style="color:var(--accent)">查看详情页 ↗</a>
+      </div>`;
+  }catch(err){
+    status.className='status err';
+    status.textContent='查询失败（可能是网络问题或 PubChem 暂不可用）：'+err.message;
+  }
+}
+</script>
+</body>
+</html>
